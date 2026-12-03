@@ -12,14 +12,42 @@ const MESSAGES: Record<string, string> = {
 	"api.unauthorized": "The Passello API key is wrong or was revoked.",
 };
 
+const CODE = /^[a-zA-Z]+\.[a-zA-Z]+$/;
+
+function codeIn(data: unknown): string | undefined {
+	if (typeof data === "string") {
+		try {
+			return codeIn(JSON.parse(data));
+		} catch {
+			return undefined;
+		}
+	}
+	const code = (data as { error?: unknown } | null)?.error;
+	return typeof code === "string" && CODE.test(code) ? code : undefined;
+}
+
+// n8n hands the node an error it already wrapped (NodeApiError) with Passello's
+// body in context.data; older versions pass the raw HTTP error instead.
 function passelloCode(error: unknown): string | undefined {
+	const e = error as { context?: { data?: unknown }; response?: { data?: unknown; body?: unknown }; cause?: { response?: { data?: unknown } }; error?: unknown; description?: unknown };
+	for (const data of [e?.context?.data, e?.response?.data, e?.response?.body, e?.cause?.response?.data, e?.error, e?.description]) {
+		const code = codeIn(data);
+		if (code) return code;
+	}
 	let text = "";
 	try {
-		text = JSON.stringify(error, Object.getOwnPropertyNames(error as object));
+		const seen = new WeakSet<object>();
+		text = JSON.stringify(error, (_k, v: unknown) => {
+			if (typeof v === "object" && v !== null) {
+				if (seen.has(v)) return undefined;
+				seen.add(v);
+			}
+			return v;
+		});
 	} catch {
 		text = String(error);
 	}
-	return /\\?"error\\?"\s*:\s*\\?"([a-zA-Z]+\.[a-zA-Z]+)/.exec(text)?.[1];
+	return /\\?"error\\?"\s*:\s*\\?"([a-zA-Z]+\.[a-zA-Z]+)/.exec(text ?? "")?.[1];
 }
 
 export class Passello implements INodeType {
@@ -168,7 +196,17 @@ export class Passello implements INodeType {
 					out.push({ json: { error: message ?? (error as Error).message, code }, pairedItem: { item: i } });
 					continue;
 				}
-				throw new NodeApiError(this.getNode(), error as JsonObject, message ? { message, itemIndex: i } : { itemIndex: i });
+				// new NodeApiError() hands back an error that is already a NodeApiError untouched
+				// (options ignored), so our message has to be written on it first, or n8n shows
+				// its generic text for the HTTP status.
+				if (error instanceof NodeApiError) {
+					if (message) {
+						error.message = message;
+						error.description = `Passello error code: ${code}`;
+					}
+					error.context.itemIndex = i;
+				}
+				throw new NodeApiError(this.getNode(), error as JsonObject, message ? { message, description: `Passello error code: ${code}`, itemIndex: i } : { itemIndex: i });
 			}
 		}
 		return [out];

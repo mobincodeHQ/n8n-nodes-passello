@@ -1,6 +1,6 @@
 {
 	"name": "@passello/n8n-nodes-passello",
-	"version": "0.2.1",
+	"version": "0.2.2",
 	"description": "n8n nodes for Passello: loyalty cards in Apple Wallet and Google Wallet. Add stamps, redeem rewards and react to what happens at the counter.",
 	"keywords": [
 		"n8n-community-node-package",
@@ -43,10 +43,10 @@
 		"strict": true
 	},
 	"devDependencies": {
-		"@n8n/node-cli": "0.57.4",
+		"@n8n/node-cli": "0.58.7",
 		"eslint": "9.39.4",
 		"prettier": "3.8.3",
-		"release-it": "20.2.0",
+		"release-it": "21.1.3",
 		"typescript": "5.9.3"
 	},
 	"peerDependencies": {
